@@ -49,6 +49,27 @@
     })();
   </script>
 
+  <!-- Meta Pixel (Facebook Ads). Solo se activa en las pantallas del
+       cliente (pedidos en línea): Flutter llama window.metaPixelTrack().
+       Caja, mesero y cocina nunca lo cargan. -->
+  <script>
+    window.metaPixelTrack = function (event, paramsJson) {
+      try {
+        if (!window.fbq) {
+          !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+          n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+          if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+          n.queue=[];t=b.createElement(e);t.async=!0;
+          t.src=v;s=b.getElementsByTagName(e)[0];
+          s.parentNode.insertBefore(t,s)}(window, document,'script',
+          'https://connect.facebook.net/en_US/fbevents.js');
+          fbq('init', '1020819927740826');
+        }
+        var params = paramsJson ? JSON.parse(paramsJson) : undefined;
+        if (params) fbq('track', event, params); else fbq('track', event);
+      } catch (e) { console.warn('metaPixel error:', e); }
+    };
+  </script>
   <!-- Clip SDK -->
   <script src="https://sdk.clip.mx/js/clip-sdk.js"></script>
   <style>

@@ -1,3 +1,5 @@
+import '../globals.dart';
+import '../utils/meta_pixel.dart';
 import 'package:flutter/foundation.dart';
 import '../models/dish.dart';
 
@@ -120,6 +122,18 @@ class CartProvider with ChangeNotifier {
     }
   }
 
+  /// Evento AddToCart del pixel de Meta — solo en el menú del cliente.
+  void _pixelAddToCart(Dish dish, int qty) {
+    if (!Globals.isClientMode) return;
+    metaPixelTrack('AddToCart', {
+      'content_name': dish.name,
+      'content_ids': [dish.id.toString()],
+      'content_type': 'product',
+      'value': dish.price * qty,
+      'currency': 'MXN',
+    });
+  }
+
   void addItem(Dish dish) {
     final key = '${dish.id}_$currentClient';
     if (_items.containsKey(key)) {
@@ -127,6 +141,7 @@ class CartProvider with ChangeNotifier {
     } else {
       _items[key] = CartItem(dish: dish, clientLabel: currentClient);
     }
+    _pixelAddToCart(dish, 1);
     notifyListeners();
   }
 
@@ -149,6 +164,7 @@ class CartProvider with ChangeNotifier {
         quantity: quantity,
       );
     }
+    _pixelAddToCart(dish, quantity);
     notifyListeners();
   }
 

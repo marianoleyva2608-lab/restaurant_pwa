@@ -5,6 +5,7 @@ import '../globals.dart';
 import '../models/dish.dart';
 import '../providers/cart_provider.dart';
 import '../widgets/menu_browser.dart';
+import '../utils/meta_pixel.dart';
 import 'client_checkout_view.dart';
 
 class ClientMenuView extends StatefulWidget {
@@ -35,6 +36,7 @@ class _ClientMenuViewState extends State<ClientMenuView> {
   void initState() {
     super.initState();
     Globals.isClientMode = true;
+    metaPixelTrack('ViewContent', {'content_name': 'Menú'});
     _fetchDishes();
     // Clear cart when starting a new client session to avoid old items
     WidgetsBinding.instance.addPostFrameCallback((_) {

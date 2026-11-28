@@ -11,6 +11,7 @@ import '../globals.dart';
 import '../services/business_hours.dart';
 import '../services/clip_service.dart';
 import '../widgets/clip_brick_widget.dart';
+import '../utils/meta_pixel.dart';
 
 class ClientCheckoutView extends StatefulWidget {
   final String orderType;
@@ -566,6 +567,13 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
 
       if (mounted) {
         // Orden enviada → limpiamos TODO incluyendo el envío.
+        // Pixel de Meta: compra confirmada (antes de limpiar el carrito).
+        metaPixelTrack('Purchase', {
+          'value': finalTotal,
+          'currency': 'MXN',
+          'num_items': cart.items.length,
+          'order_id': orderId,
+        });
         cart.clearCart(keepDeliveryFee: false);
 
         final ticketUrl = _buildTicketUrl(orderId);
@@ -777,7 +785,14 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
                       ),
                       const SizedBox(height: 16),
                       ElevatedButton.icon(
-                        onPressed: () => setState(() => _showPayment = true),
+                        onPressed: () {
+                          metaPixelTrack('InitiateCheckout', {
+                            'value': _totalConCupon(cart),
+                            'currency': 'MXN',
+                            'num_items': cart.items.length,
+                          });
+                          setState(() => _showPayment = true);
+                        },
                         icon: const Icon(Icons.arrow_forward),
                         label: const Text('Continuar al pago',
                             style: TextStyle(

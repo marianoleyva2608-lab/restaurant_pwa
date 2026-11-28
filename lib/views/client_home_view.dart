@@ -9,6 +9,7 @@ import '../providers/cart_provider.dart';
 import '../services/delivery_fee.dart';
 import '../services/business_hours.dart';
 import '../widgets/delivery_fee_calculator.dart';
+import '../utils/meta_pixel.dart';
 import 'client_menu_view.dart';
 
 class ClientHomeView extends StatefulWidget {
@@ -32,6 +33,7 @@ class _ClientHomeViewState extends State<ClientHomeView> {
   @override
   void initState() {
     super.initState();
+    metaPixelTrack('PageView');
     _detectNearestBranch();
   }
 
