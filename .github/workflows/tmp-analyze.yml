@@ -1,0 +1,15 @@
+name: tmp analyze
+on:
+  push:
+    branches: [tmp-analyze]
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/views/pixel_stats_view.dart lib/services/pixel_log.dart lib/utils/meta_pixel.dart lib/views/admin_view.dart lib/providers/cart_provider.dart lib/views/client_checkout_view.dart
+      - run: flutter build web --release
