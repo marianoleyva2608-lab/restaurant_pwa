@@ -806,11 +806,17 @@ async function printItems(order, items) {
 // pasar si realtime entrega un evento mientras el catch-up trabaja).
 const _inFlight = new Set();
 
+// Órdenes cuya impresión falló (casi siempre por un corte de red con
+// Supabase: "fetch failed"). Se reintentan cada 15 s hasta que salgan,
+// en vez de esperar a que el mesero vuelva a tocar la orden.
+const _retry = new Set();
+
 async function processOrder(orderId, source = 'unknown') {
   if (_inFlight.has(orderId)) {
     return; // ya hay otro procesando esta orden
   }
   _inFlight.add(orderId);
+  let failed = false;
   try {
     const order = await fetchOrder(orderId);
     if (!order) {
@@ -875,11 +881,21 @@ async function processOrder(orderId, source = 'unknown') {
     );
     console.log(`✓ ${orderId} — ${items.length} item(s) impresos y marcados`);
   } catch (e) {
-    console.error(`✘ Falló orden ${orderId}: ${e.message}`);
-    // No marcamos printed_at en items → vuelven a entrar al siguiente
-    // catch-up (cada 60s) o al próximo evento de realtime.
+    failed = true;
+    _retry.add(orderId);
+    console.error(`✘ Falló orden ${orderId}: ${e.message} (se reintenta en 15s)`);
+    // No marcamos printed_at en items → se reintenta con retryFailed().
   } finally {
+    if (!failed) _retry.delete(orderId);
     _inFlight.delete(orderId);
+  }
+}
+
+async function retryFailed() {
+  if (_retry.size === 0) return;
+  console.log(`Reintentando ${_retry.size} orden(es) que fallaron...`);
+  for (const id of [..._retry]) {
+    await processOrder(id, 'reintento');
   }
 }
 
@@ -900,12 +916,47 @@ async function catchUp() {
     .limit(50);
   if (error) {
     console.error('Catch-up falló:', error.message);
+  } else if (data?.length) {
+    console.log(`Catch-up: ${data.length} orden(es) pendiente(s)`);
+    for (const o of data) {
+      await processOrder(o.id, 'catch-up');
+    }
+  }
+  await catchUpAdditions();
+}
+
+// Adiciones perdidas: una orden que ya se imprimió (printed_at != null)
+// y luego recibió items nuevos NO entra en la query de arriba. Si el
+// evento de realtime de esa adición se perdió durante un corte, nadie la
+// imprimía hasta que la orden se volviera a modificar. Aquí buscamos
+// items sin imprimir en órdenes abiertas de las últimas 12 h.
+async function catchUpAdditions() {
+  const since = new Date(Date.now() - 12 * 3600_000).toISOString();
+  const { data: orders, error } = await supabase
+    .from('orders')
+    .select('id')
+    .eq('branch_name', BRANCH_NAME)
+    .not('printed_at', 'is', null)
+    .gte('sent_to_kitchen_at', since)
+    .not('status', 'in', '(cancelled,completed)')
+    .limit(100);
+  if (error) {
+    console.error('Catch-up adiciones falló:', error.message);
     return;
   }
-  if (!data?.length) return;
-  console.log(`Catch-up: ${data.length} orden(es) pendiente(s)`);
-  for (const o of data) {
-    await processOrder(o.id, 'catch-up');
+  if (!orders?.length) return;
+  const { data: items, error: e2 } = await supabase
+    .from('order_items')
+    .select('order_id')
+    .in('order_id', orders.map((o) => o.id))
+    .is('printed_at', null);
+  if (e2) {
+    console.error('Catch-up adiciones falló:', e2.message);
+    return;
+  }
+  const ids = [...new Set((items || []).map((it) => it.order_id))];
+  for (const id of ids) {
+    await processOrder(id, 'catch-up-adición');
   }
 }
 
@@ -1615,6 +1666,7 @@ async function main() {
     await catchUp();
     subscribeRealtime();
     setInterval(catchUp, 60_000);
+    setInterval(retryFailed, 15_000);
   }
   // Refresca el display mode desde admin_settings cada 30 s (si no hay
   // env override). Permite al admin cambiar el modo desde la UI de la
