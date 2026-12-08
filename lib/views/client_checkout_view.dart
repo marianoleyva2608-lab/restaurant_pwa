@@ -49,10 +49,87 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
   String? _couponPhone;
   bool _couponChecking = false;
 
+  // Descuento de primer pedido: se aplica solo cuando el teléfono no tiene
+  // pedidos anteriores. El % y si está activo se controlan desde el cupón
+  // PRIMERPEDIDO en "Cupones de Descuento". No se acumula con otro cupón:
+  // se usa el mayor.
+  static const String kPrimerPedidoCode = 'PRIMERPEDIDO';
+  double _firstOrderPct = 0;
+  String? _firstOrderPhone; // teléfono que calificó
+  String? _firstOrderCheckedPhone; // último teléfono revisado
+
+  String get _phoneDigits => _phoneController.text.replaceAll(RegExp(r'\D'), '');
+
+  bool get _useFirstOrder =>
+      _firstOrderPct > 0 && _firstOrderPct >= (_couponCode != null ? _couponPct : 0);
+
+  double get _discountPct =>
+      _useFirstOrder ? _firstOrderPct : (_couponCode != null ? _couponPct : 0);
+
   double _couponDiscount(CartProvider cart) {
-    if (_couponCode == null || _couponPct <= 0) return 0;
+    final pct = _discountPct;
+    if (pct <= 0) return 0;
     final food = cart.totalAmount - cart.deliveryFee;
-    return double.parse((food * _couponPct / 100).toStringAsFixed(2));
+    return double.parse((food * pct / 100).toStringAsFixed(2));
+  }
+
+  /// Revisa si el teléfono es de un cliente nuevo (sin pedidos anteriores ni
+  /// descuento de primer pedido ya usado).
+  Future<void> _checkFirstOrder({bool force = false}) async {
+    final phone = _phoneDigits;
+    if (phone.length != 10) {
+      _firstOrderCheckedPhone = null;
+      if (_firstOrderPct > 0 && mounted) {
+        setState(() {
+          _firstOrderPct = 0;
+          _firstOrderPhone = null;
+        });
+      }
+      return;
+    }
+    if (!force && phone == _firstOrderCheckedPhone) return;
+    _firstOrderCheckedPhone = phone;
+    final wasApplied = _firstOrderPct > 0 && _firstOrderPhone == phone;
+    double pct = 0;
+    try {
+      final promo = await _supabase
+          .from('promo_codes')
+          .select('percent, active, expires_at')
+          .eq('code', kPrimerPedidoCode)
+          .maybeSingle();
+      final exp = DateTime.tryParse(promo?['expires_at']?.toString() ?? '');
+      if (promo != null &&
+          promo['active'] == true &&
+          (exp == null || exp.isAfter(DateTime.now()))) {
+        final used = await _supabase
+            .from('promo_redemptions')
+            .select('id')
+            .eq('code', kPrimerPedidoCode)
+            .eq('phone', phone)
+            .maybeSingle();
+        final prev = await _supabase
+            .from('orders')
+            .select('id')
+            .ilike('customer_name', '%TEL: $phone%')
+            .neq('status', 'cancelled')
+            .limit(1);
+        if (used == null && (prev as List).isEmpty) {
+          pct = (promo['percent'] as num).toDouble();
+        }
+      }
+    } catch (e) {
+      debugPrint('No se pudo revisar primer pedido: $e');
+      _firstOrderCheckedPhone = null; // reintentar después
+    }
+    if (!mounted || _phoneDigits != phone) return;
+    setState(() {
+      _firstOrderPct = pct;
+      _firstOrderPhone = pct > 0 ? phone : null;
+    });
+    if (pct > 0 && !wasApplied) {
+      _snack('¡Es tu primer pedido! Tienes ${pct.toStringAsFixed(0)}% de descuento',
+          Colors.green);
+    }
   }
 
   double _totalConCupon(CartProvider cart) =>
@@ -68,6 +145,10 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
     final code = _couponController.text.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '');
     final phone = _phoneController.text.replaceAll(RegExp(r'\D'), '');
     if (code.isEmpty) return;
+    if (code == kPrimerPedidoCode) {
+      _snack('El descuento de primer pedido se aplica solo con tu teléfono');
+      return;
+    }
     if (phone.length != 10) {
       _snack('Primero escribe tu teléfono a 10 dígitos');
       return;
@@ -122,8 +203,19 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
   void initState() {
     super.initState();
     if (widget.orderType == 'delivery' || widget.orderType == 'takeout') {
+      _phoneController.addListener(_checkFirstOrder);
       _loadSavedDeliveryInfo();
     }
+  }
+
+  @override
+  void dispose() {
+    _phoneController.removeListener(_checkFirstOrder);
+    _addressController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _couponController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadSavedDeliveryInfo() async {
@@ -363,6 +455,12 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
       _snack('Cambiaste el teléfono: vuelve a aplicar el cupón');
       return;
     }
+    // Volver a confirmar el primer pedido justo antes de cobrar (por si el
+    // teléfono cambió o ya pidió desde otro dispositivo).
+    if (widget.orderType == 'delivery' || widget.orderType == 'takeout') {
+      await _checkFirstOrder(force: true);
+      if (!mounted) return;
+    }
     if (_paymentMethod == 'Clip') {
       await _payWithClip(cart);
       return;
@@ -484,19 +582,24 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
 
       // Cupón: total_amount queda con el precio completo (como en caja) y el
       // descuento aparte; lo cobrado con Clip va en amount_card.
-      if (_couponCode != null && _couponPct > 0) {
+      if (_discountPct > 0) {
         final desc = _couponDiscount(cart);
+        final first = _useFirstOrder;
+        final code = first ? kPrimerPedidoCode : _couponCode;
+        final phone = first ? _firstOrderPhone : _couponPhone;
         try {
           await _supabase.from('orders').update({
             'total_amount': cart.totalAmount,
-            'discount_percent': _couponPct,
+            'discount_percent': _discountPct,
             'discount_amount': desc,
-            'discount_reason': 'Cupón $_couponCode · tel $_couponPhone',
+            'discount_reason': first
+                ? 'Primer pedido · tel $phone'
+                : 'Cupón $code · tel $phone',
             if (paymentMethodForDb == 'clip') 'amount_card': finalTotal,
           }).eq('id', orderId);
           await _supabase.from('promo_redemptions').insert({
-            'code': _couponCode,
-            'phone': _couponPhone,
+            'code': code,
+            'phone': phone,
             'order_id': orderId,
             'branch_name': Globals.currentBranch,
           });
@@ -860,6 +963,28 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
                             ),
                           ),
                           const SizedBox(height: 12),
+                          if (_firstOrderPct > 0) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: Colors.green.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.green.withValues(alpha: 0.5)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.celebration, color: Colors.green),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                        '¡Primer pedido! ${_firstOrderPct.toStringAsFixed(0)}% de descuento en tus platillos',
+                                        style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF3D2E1A))),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           if (_couponCode == null)
                             Row(
                               children: [
@@ -903,7 +1028,9 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
                                   const Icon(Icons.check_circle, color: Colors.green),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                    child: Text('Cupón $_couponCode: ${_couponPct.toStringAsFixed(0)}% de descuento',
+                                    child: Text(_useFirstOrder
+                                        ? 'Cupón $_couponCode: no se acumula con el descuento de primer pedido'
+                                        : 'Cupón $_couponCode: ${_couponPct.toStringAsFixed(0)}% de descuento',
                                         style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF3D2E1A))),
                                   ),
                                   IconButton(
@@ -933,12 +1060,16 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
                             ],
                           ),
                         ],
-                        if (_couponCode != null) ...[
+                        if (_discountPct > 0) ...[
                           const SizedBox(height: 4),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('Descuento ($_couponCode ${_couponPct.toStringAsFixed(0)}%):', style: const TextStyle(color: Colors.green)),
+                              Text(
+                                  _useFirstOrder
+                                      ? 'Descuento (Primer pedido ${_discountPct.toStringAsFixed(0)}%):'
+                                      : 'Descuento ($_couponCode ${_discountPct.toStringAsFixed(0)}%):',
+                                  style: const TextStyle(color: Colors.green)),
                               Text('-\$${_couponDiscount(cart).toStringAsFixed(2)}', style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
                             ],
                           ),
