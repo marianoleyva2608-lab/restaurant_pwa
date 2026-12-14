@@ -10,6 +10,7 @@ class ClipService {
   static const _supabaseUrl = 'https://restaurant-supabase.c4o2yg.easypanel.host';
   static const _anonKey =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MjgxMDczLCJleHAiOjIxMTI2NDEwNzN9.39yOz-gitdjsfIVl1WyRdK8h5jtHIVgcNyFsz6adwi4';
+  static const _fnUrl = '$_supabaseUrl/functions/v1/clip-pago';
 
   static Future<Map<String, dynamic>> _call(
       Map<String, dynamic> body) async {
