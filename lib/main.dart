@@ -52,8 +52,9 @@ void main() async {
   // arranca igual (con lo que haya en caché/default) en vez de trabarse.
   try {
     await Supabase.initialize(
-            url: 'https://restaurant-supabase.c4o2yg.easypanel.host',
-      anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MjgxMDczLCJleHAiOjIxMTI2NDEwNzN9.39yOz-gitdjsfIVl1WyRdK8h5jtHIVgcNyFsz6adwi4',).timeout(const Duration(seconds: 10));
+      url: 'https://restaurant-supabase.c4o2yg.easypanel.host',
+      anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MjgxMDczLCJleHAiOjIxMTI2NDEwNzN9.39yOz-gitdjsfIVl1WyRdK8h5jtHIVgcNyFsz6adwi4',
+    ).timeout(const Duration(seconds: 10));
   } catch (e) {
     debugPrint('Supabase.initialize tardó demasiado o falló: $e');
   }

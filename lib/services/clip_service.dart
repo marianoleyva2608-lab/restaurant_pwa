@@ -7,8 +7,7 @@ import 'package:http/http.dart' as http;
 /// Lee credenciales (clip_secret_key, resend_api_key, etc.) de la tabla
 /// `public.app_config`.
 class ClipService {
-  static const _supabaseUrl = 'https://jcaqolmacqhhgtjdgvaz.supabase.co';
-   static const _supabaseUrl = 'https://restaurant-supabase.c4o2yg.easypanel.host';
+  static const _supabaseUrl = 'https://restaurant-supabase.c4o2yg.easypanel.host';
   static const _anonKey =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MjgxMDczLCJleHAiOjIxMTI2NDEwNzN9.39yOz-gitdjsfIVl1WyRdK8h5jtHIVgcNyFsz6adwi4';
 
