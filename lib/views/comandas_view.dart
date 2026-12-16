@@ -684,6 +684,10 @@ class _ComandasViewState extends State<ComandasView> {
         .from('orders')
         .stream(primaryKey: ['id'])
         .eq('waiter_id', _selectedWaiterId!)
+        // Solo las órdenes recientes del mesero: sin límite bajaba TODO su
+        // historial en cada tablet cada vez que cambiaba una orden.
+        .order('created_at', ascending: false)
+        .limit(50)
         .listen((orders) {
           for (final order in orders) {
             final orderId = order['id'].toString();

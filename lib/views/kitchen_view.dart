@@ -72,6 +72,12 @@ class _KitchenViewState extends State<KitchenView> {
 
   // ── Panel de guisados disponibles ──────────────────────────────────
   void _showGuisadosSheet(BuildContext context) {
+    // Stream creado UNA vez al abrir el panel; antes vivía dentro del
+    // builder y se re-suscribía cada vez que el panel se redibujaba.
+    final guisadosStream = _supabase
+        .from('guisados')
+        .stream(primaryKey: ['id'])
+        .order('name', ascending: true);
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFFFAF1DE),
@@ -124,10 +130,7 @@ class _KitchenViewState extends State<KitchenView> {
                 const Divider(color: Color(0xFFE5DCC4)),
                 Expanded(
                   child: StreamBuilder<List<Map<String, dynamic>>>(
-                    stream: _supabase
-                        .from('guisados')
-                        .stream(primaryKey: ['id'])
-                        .order('name', ascending: true),
+                    stream: guisadosStream,
                     builder: (context, snapshot) {
                       if (!snapshot.hasData) {
                         return const Center(

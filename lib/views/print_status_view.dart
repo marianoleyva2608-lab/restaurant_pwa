@@ -51,6 +51,53 @@ class PrintStatusView extends StatefulWidget {
 class _PrintStatusViewState extends State<PrintStatusView> {
   final _supabase = Supabase.instance.client;
 
+  // Streams creados UNA vez (antes se creaban dentro de build() y cada
+  // redibujado volvía a suscribirse y a bajar mesas/órdenes/items).
+  late Stream<List<Map<String, dynamic>>> _tablesStream;
+  late Stream<List<Map<String, dynamic>>> _ordersStream;
+  String? _itemsKey;
+  Stream<List<Map<String, dynamic>>>? _itemsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _initStreams();
+  }
+
+  void _initStreams() {
+    _tablesStream = _supabase
+        .from('restaurant_tables')
+        .stream(primaryKey: ['id'])
+        .eq('branch_name', Globals.currentBranch);
+    _ordersStream = _supabase
+        .from('orders')
+        .stream(primaryKey: ['id'])
+        .inFilter('status', ['pending', 'ready', 'incomplete']);
+    _itemsKey = null;
+    _itemsStream = null;
+  }
+
+  /// Solo crea un stream nuevo de items cuando cambia el conjunto de órdenes
+  /// activas, no en cada evento de la tabla orders.
+  Stream<List<Map<String, dynamic>>> _itemsStreamFor(List<String> orderIds) {
+    final key = (List<String>.from(orderIds)..sort()).join(',');
+    if (key != _itemsKey || _itemsStream == null) {
+      _itemsKey = key;
+      _itemsStream = _supabase
+          .from('order_items')
+          .stream(primaryKey: ['id'])
+          .inFilter('order_id', orderIds)
+          .asyncMap((_) async {
+            final rows = await _supabase
+                .from('order_items')
+                .select('id, order_id, printed_at, status, dishes(name, category)')
+                .inFilter('order_id', orderIds);
+            return List<Map<String, dynamic>>.from(rows);
+          });
+    }
+    return _itemsStream!;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -66,7 +113,7 @@ class _PrintStatusViewState extends State<PrintStatusView> {
               IconButton(
                 icon: const Icon(Icons.refresh, color: Color(0xFFFF6D00)),
                 tooltip: 'Actualizar',
-                onPressed: () => setState(() {}),
+                onPressed: () => setState(_initStreams),
               ),
             ],
           ),
@@ -80,10 +127,7 @@ class _PrintStatusViewState extends State<PrintStatusView> {
           ),
           Expanded(
             child: StreamBuilder<List<Map<String, dynamic>>>(
-              stream: _supabase
-                  .from('restaurant_tables')
-                  .stream(primaryKey: ['id'])
-                  .eq('branch_name', Globals.currentBranch),
+              stream: _tablesStream,
               builder: (context, tablesSnapshot) {
                 final tableNumbers = <String, dynamic>{
                   for (final t in (tablesSnapshot.data ?? const []))
@@ -91,10 +135,7 @@ class _PrintStatusViewState extends State<PrintStatusView> {
                 };
 
                 return StreamBuilder<List<Map<String, dynamic>>>(
-                  stream: _supabase
-                      .from('orders')
-                      .stream(primaryKey: ['id'])
-                      .inFilter('status', ['pending', 'ready', 'incomplete']),
+                  stream: _ordersStream,
                   builder: (context, orderSnapshot) {
                     if (!orderSnapshot.hasData) {
                       return const Center(child: CircularProgressIndicator());
@@ -115,17 +156,7 @@ class _PrintStatusViewState extends State<PrintStatusView> {
                     final orderIds = orders.map((o) => o['id'] as String).toList();
 
                     return StreamBuilder<List<Map<String, dynamic>>>(
-                      stream: _supabase
-                          .from('order_items')
-                          .stream(primaryKey: ['id'])
-                          .inFilter('order_id', orderIds)
-                          .asyncMap((_) async {
-                            final rows = await _supabase
-                                .from('order_items')
-                                .select('id, order_id, printed_at, status, dishes(name, category)')
-                                .inFilter('order_id', orderIds);
-                            return List<Map<String, dynamic>>.from(rows);
-                          }),
+                      stream: _itemsStreamFor(orderIds),
                       builder: (context, itemsSnapshot) {
                         if (!itemsSnapshot.hasData) {
                           return const Center(child: CircularProgressIndicator());
