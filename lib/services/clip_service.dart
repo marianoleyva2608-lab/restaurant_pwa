@@ -7,9 +7,9 @@ import 'package:http/http.dart' as http;
 /// Lee credenciales (clip_secret_key, resend_api_key, etc.) de la tabla
 /// `public.app_config`.
 class ClipService {
-  static const _supabaseUrl = 'https://restaurant-supabase.c4o2yg.easypanel.host';
+  static const _supabaseUrl = 'https://jcaqolmacqhhgtjdgvaz.supabase.co';
   static const _anonKey =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk3MjgxMDczLCJleHAiOjIxMTI2NDEwNzN9.39yOz-gitdjsfIVl1WyRdK8h5jtHIVgcNyFsz6adwi4';
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpjYXFvbG1hY3FoaGd0amRndmF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM3MDExMDIsImV4cCI6MjA4OTI3NzEwMn0.9TS8QZ5ZWG1MOct4nif0yiTW_bq_qbgAGbTjTle1_fk';
   static const _fnUrl = '$_supabaseUrl/functions/v1/clip-pago';
 
   static Future<Map<String, dynamic>> _call(
