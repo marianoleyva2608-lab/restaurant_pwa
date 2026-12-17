@@ -747,9 +747,8 @@ async function printSingleTicket(kind, order, items) {
 //   - PRINT_AREA no seteada → COCINA primero, después BEBIDAS
 //     (comportamiento original), con pausa PAUSE_BETWEEN_TICKETS_MS entre
 //     ambos.
-async function printItems(order, items) {
+async function printItems(order, items, isAddition = !!order.printed_at) {
   if (!items.length) return false;
-  const isAddition = !!order.printed_at;
 
   if (printArea === 'drinks') {
     await printSingleTicket(isAddition ? 'BEBIDAS — ADICIÓN' : 'BEBIDAS', order, items);
@@ -836,6 +835,15 @@ async function processOrder(orderId, source = 'unknown') {
     let allUnprinted = await fetchUnprintedItems(orderId);
     if (allUnprinted.length === 0) return; // todo ya impreso, nada que hacer
 
+    // Es adicion si ya se imprimio algo de MI area en esta orden.
+    const { data: yaImpresos } = await supabase
+      .from('order_items')
+      .select('id, guisados_selected, dishes ( name, category )')
+      .eq('order_id', orderId)
+      .not('printed_at', 'is', null);
+    const mios = filterItemsByArea((yaImpresos || []).filter((it) => !isEnvioItem(it)));
+    const isAddition = !!order.printed_at || mios.length > 0;
+
     // El "Envío FLASH" no se prepara: no va en tickets de producción (sí en
     // la cuenta). Se marca como impreso para que la orden no se quede
     // pendiente para siempre.
@@ -862,12 +870,12 @@ async function processOrder(orderId, source = 'unknown') {
     // de llegar aquí. El toggle ahora es el único control — se quitó el
     // salvavidas viejo porque causaba que cocina nunca imprimiera To Go.
 
-    const tag = order.printed_at ? 'adición' : 'primera';
+    const tag = isAddition ? 'adición' : 'primera';
     const areaTag = printArea ? ` [${printArea}]` : '';
     console.log(
       `→ Imprimiendo ${items.length} item(s) de ${orderId} (${source}, ${tag}${areaTag})...`,
     );
-    const printed = await printItems(order, items);
+    const printed = await printItems(order, items, isAddition);
     if (!printed) return; // por si acaso
     await markItemsPrinted(
       orderId,
