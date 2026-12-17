@@ -131,7 +131,7 @@ let displayMode = hasEnvOverride ? envDisplayMode : 'printer';
 // 'line' SIN PRINT_ORDER_TYPES configurado a mano deja de imprimir
 // pedidos To Go/Delivery (solo imprime dine_in), igual que
 // kitchen_view.dart hace con la Línea de Producción en pantalla. Se
-// refresca cada 30s, ver setInterval más abajo.
+// refresca cada 5 min en horario, ver everyInHours más abajo.
 let splitKitchenMode = false;
 
 async function refreshSplitKitchenModeFromDb() {
@@ -1567,6 +1567,32 @@ async function testPrint() {
   process.exit(0);
 }
 
+// ── Horario de consultas ────────────────────────────────────────────
+// Para ahorrar peticiones a Supabase, las consultas periódicas (respaldo
+// de órdenes y lectura de ajustes) solo corren en horario del restaurante.
+// Realtime sigue escuchando siempre, así que una comanda fuera de horario
+// igual se imprime al instante. Configurable con POLL_HOURS=HH:MM-HH:MM
+// en el .env (hora de Ciudad de México). Por defecto 07:30-14:30.
+const POLL_HOURS = (process.env.POLL_HOURS || '07:30-14:30').trim();
+function isWithinPollHours() {
+  const m = POLL_HOURS.match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/);
+  if (!m) return true; // formato inválido → siempre consultar
+  const start = Number(m[1]) * 60 + Number(m[2]);
+  const end = Number(m[3]) * 60 + Number(m[4]);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const h = Number(parts.find((x) => x.type === 'hour').value);
+  const min = Number(parts.find((x) => x.type === 'minute').value);
+  const now = h * 60 + min;
+  return start <= end ? now >= start && now < end : now >= start || now < end;
+}
+function everyInHours(fn, ms) {
+  return setInterval(() => {
+    if (isWithinPollHours()) fn();
+  }, ms);
+}
+
 // ── Main ────────────────────────────────────────────────────────────
 async function main() {
   if (process.argv.includes('--test')) {
@@ -1605,24 +1631,24 @@ async function main() {
     // items ni printed_at (esos son del ticket de cocina).
     await catchUpReceipts();
     subscribeRealtimeReceipts();
-    setInterval(catchUpReceipts, 60_000);
+    everyInHours(catchUpReceipts, 180_000);
 
     await catchUpCorteRequests();
     subscribeRealtimeCorteRequests();
-    setInterval(catchUpCorteRequests, 30_000);
+    everyInHours(catchUpCorteRequests, 60_000);
   } else {
     // Modo normal: ticket de cocina (drinks/kitchen/line/takeout).
     await catchUp();
     subscribeRealtime();
-    setInterval(catchUp, 60_000);
+    everyInHours(catchUp, 180_000);
   }
-  // Refresca el display mode desde admin_settings cada 30 s (si no hay
+  // Refresca el display mode desde admin_settings cada 5 min (si no hay
   // env override). Permite al admin cambiar el modo desde la UI de la
   // PWA y el worker se ajusta sin reiniciar.
   if (!hasEnvOverride) {
-    setInterval(refreshDisplayModeFromDb, 30_000);
+    everyInHours(refreshDisplayModeFromDb, 300_000);
   }
-  setInterval(refreshSplitKitchenModeFromDb, 30_000);
+  everyInHours(refreshSplitKitchenModeFromDb, 300_000);
 }
 
 main().catch((e) => {
