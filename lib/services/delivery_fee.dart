@@ -10,22 +10,19 @@
 ///
 /// Cargos adicionales:
 ///   - Carretera: +$10 por cada km de carretera (input aparte).
-///   - Día lluvioso: +$20.
 ///   - Día festivo: +$20.
 
 class DeliveryFeeBreakdown {
   final double base; // por zona
   final double extraKm; // > 10 km
   final double carretera; // $10/km
-  final double rain; // +$20
   final double holiday; // +$20
-  double get total => base + extraKm + carretera + rain + holiday;
+  double get total => base + extraKm + carretera + holiday;
 
   const DeliveryFeeBreakdown({
     required this.base,
     required this.extraKm,
     required this.carretera,
-    required this.rain,
     required this.holiday,
   });
 }
@@ -44,7 +41,6 @@ double _baseForKm(double km) {
 DeliveryFeeBreakdown calculateDeliveryFee({
   required double km,
   double kmCarretera = 0,
-  bool rain = false,
   bool holiday = false,
 }) {
   final base = _baseForKm(km);
@@ -54,7 +50,6 @@ DeliveryFeeBreakdown calculateDeliveryFee({
     base: base,
     extraKm: extraKm,
     carretera: carretera,
-    rain: rain ? 20 : 0,
     holiday: holiday ? 20 : 0,
   );
 }

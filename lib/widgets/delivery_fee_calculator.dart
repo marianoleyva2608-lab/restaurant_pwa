@@ -8,12 +8,11 @@ import '../services/delivery_fee.dart';
 import '../services/geocoder.dart';
 import '../services/google_distance.dart';
 import '../services/holidays_mx.dart';
-import '../services/weather.dart';
 
 /// Widget compacto que calcula la cuota de delivery FLASH a partir de:
 ///  - km (input)
 ///  - km de carretera (opcional)
-///  - toggles de lluvia / festivo
+///  - toggle de festivo
 ///
 /// Llama [onChanged] cada vez que cambia el desglose, para que el
 /// formulario padre sume la cuota al total de la orden.
@@ -29,7 +28,6 @@ class DeliveryFeeCalculator extends StatefulWidget {
   /// Valores iniciales (al editar una orden ya creada).
   final double initialKm;
   final double initialKmCarretera;
-  final bool initialRain;
   final bool initialHoliday;
 
   /// Si es false oculta el botón grande "Usar mi ubicación (GPS)" — útil
@@ -39,8 +37,8 @@ class DeliveryFeeCalculator extends StatefulWidget {
   final bool showGpsButton;
 
   /// Modo cliente: oculta botones y campos de captura (Calcular km, Ver
-  /// ruta, km, carretera, lluvia, festivo). Solo muestra la distancia y
-  /// el desglose; lluvia y festivo se siguen detectando solos.
+  /// ruta, km, carretera, festivo). Solo muestra la distancia y
+  /// el desglose; el festivo se sigue detectando solo.
   final bool readOnly;
 
   /// Pedido a domicilio del cliente: elegir sola la sucursal MÁS CERCANA a
@@ -56,7 +54,6 @@ class DeliveryFeeCalculator extends StatefulWidget {
     this.onAddressDetected,
     this.initialKm = 0,
     this.initialKmCarretera = 0,
-    this.initialRain = false,
     this.initialHoliday = false,
     this.showGpsButton = true,
     this.readOnly = false,
@@ -71,7 +68,6 @@ class DeliveryFeeCalculator extends StatefulWidget {
 class DeliveryFeeCalculatorState extends State<DeliveryFeeCalculator> {
   late final TextEditingController _kmCtrl;
   late final TextEditingController _kmCarrCtrl;
-  bool _rain = false;
   bool _holiday = false;
   bool _autoCalcLoading = false;
   String? _autoCalcError;
@@ -87,29 +83,12 @@ class DeliveryFeeCalculatorState extends State<DeliveryFeeCalculator> {
         text: widget.initialKmCarretera > 0
             ? widget.initialKmCarretera.toString()
             : '');
-    _rain = widget.initialRain;
     // Si hoy cae en festivo del negocio, lo prendemos auto. Cuando
     // initialHoliday venía true (edición de orden), respetamos eso.
     _holiday = widget.initialHoliday || isHolidayToday();
     WidgetsBinding.instance.addPostFrameCallback((_) => _emit());
     // Si ya venía con dirección, calcula automático.
     _maybeAutoCalc(widget.destinationAddress);
-    // Auto-detectar lluvia consultando Open-Meteo con las coords de
-    // la sucursal. No bloquea el UI: el toggle se prende cuando
-    // termina la consulta. Si initialRain venía true (edición de
-    // orden), respetamos lo que el usuario ya había puesto.
-    if (!widget.initialRain) _autoDetectRain();
-  }
-
-  Future<void> _autoDetectRain() async {
-    final coords = kBranchCoords[Globals.currentBranch];
-    if (coords == null) return;
-    final raining = await isRainingNow(lat: coords.lat, lon: coords.lon);
-    if (!mounted || !raining) return;
-    setState(() {
-      _rain = true;
-      _emit();
-    });
   }
 
   @override
@@ -222,7 +201,6 @@ class DeliveryFeeCalculatorState extends State<DeliveryFeeCalculator> {
     widget.onChanged(calculateDeliveryFee(
       km: km,
       kmCarretera: kmCarr,
-      rain: _rain,
       holiday: _holiday,
     ));
   }
@@ -336,7 +314,6 @@ class DeliveryFeeCalculatorState extends State<DeliveryFeeCalculator> {
     final fee = calculateDeliveryFee(
       km: km,
       kmCarretera: kmCarr,
-      rain: _rain,
       holiday: _holiday,
     );
     return Column(
@@ -443,7 +420,7 @@ class DeliveryFeeCalculatorState extends State<DeliveryFeeCalculator> {
           ],
         ),
         const SizedBox(height: 8),
-        // Caja naranja con km inputs, chips lluvia/festivo, totales.
+        // Caja naranja con km inputs, chip festivo, totales.
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -543,18 +520,6 @@ class DeliveryFeeCalculatorState extends State<DeliveryFeeCalculator> {
             spacing: 8,
             children: [
               FilterChip(
-                label: const Text('🌧️ Lluvia (+\$20)'),
-                selected: _rain,
-                onSelected: (v) => setState(() {
-                  _rain = v;
-                  _emit();
-                }),
-                selectedColor:
-                    const Color(0xFFFF6D00).withValues(alpha: 0.25),
-                checkmarkColor: const Color(0xFFFF6D00),
-                labelStyle: const TextStyle(color: Color(0xFF3D2E1A)),
-              ),
-              FilterChip(
                 label: const Text('🎉 Festivo (+\$20)'),
                 selected: _holiday,
                 onSelected: (v) => setState(() {
@@ -575,7 +540,6 @@ class DeliveryFeeCalculatorState extends State<DeliveryFeeCalculator> {
             _line('Base por zona', fee.base),
             if (fee.extraKm > 0) _line('Km extra (>10)', fee.extraKm),
             if (fee.carretera > 0) _line('Carretera', fee.carretera),
-            if (fee.rain > 0) _line('Lluvia', fee.rain),
             if (fee.holiday > 0) _line('Festivo', fee.holiday),
             const SizedBox(height: 4),
             Row(
