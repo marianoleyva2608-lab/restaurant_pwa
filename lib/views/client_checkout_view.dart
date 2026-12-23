@@ -753,7 +753,9 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
   @override
   Widget build(BuildContext context) {
     final cart = context.watch<CartProvider>();
-    final items = cart.items.values.toList();
+    // Con su clave: el carrito se indexa por platillo + cliente + guisados,
+    // no por dish.id, y los botones − / + necesitan esa clave.
+    final items = cart.items.entries.toList();
     // El envío ya es un CartItem dentro del cart — no se suma aparte.
     final double deliveryFee = cart.deliveryFee;
     final double subtotalSinEnvio = cart.totalAmount - deliveryFee;
@@ -799,7 +801,8 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
                     padding: const EdgeInsets.all(16),
                     itemCount: items.length,
                     itemBuilder: (context, index) {
-                      final item = items[index];
+                      final itemKey = items[index].key;
+                      final item = items[index].value;
                       final isDeliveryFee =
                           item.dish.id == CartProvider.deliveryFeeId;
                       return Card(
@@ -851,12 +854,12 @@ class _ClientCheckoutViewState extends State<ClientCheckoutView> {
                                   children: [
                                     IconButton(
                                       icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent),
-                                      onPressed: () => cart.decrementQuantity(item.dish.id),
+                                      onPressed: () => cart.decrementQuantity(itemKey),
                                     ),
                                     Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                                     IconButton(
                                       icon: const Icon(Icons.add_circle_outline, color: Colors.green),
-                                      onPressed: () => cart.incrementQuantity(item.dish.id),
+                                      onPressed: () => cart.incrementQuantity(itemKey),
                                     ),
                                   ],
                                 ),
