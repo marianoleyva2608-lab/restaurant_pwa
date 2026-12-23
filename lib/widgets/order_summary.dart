@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../providers/cart_provider.dart';
 import '../models/dish.dart';
 import '../globals.dart';
+import 'edit_item_qty.dart';
 
 /// Refrescos/Aguas/Jugos comparten un solo dish_id representativo en la
 /// BD sin importar el TAMAÑO elegido, así que `dishes.name` (lo que
@@ -1184,6 +1185,20 @@ class _OrderSummaryWidgetState extends State<OrderSummaryWidget> {
     }
   }
 
+  /// Cambia la cantidad de un platillo que ya está en la cuenta.
+  Future<void> _editExistingQty(Map<String, dynamic> item, int delta) async {
+    final qty = (item['quantity'] as num).toInt();
+    final saved = await showEditItemQtyDialog(
+      context,
+      itemId: item['order_item_id'].toString(),
+      orderId: item['order_id'].toString(),
+      name: item['name'].toString(),
+      currentQty: qty,
+      initialQty: qty + delta,
+    );
+    if (saved && mounted) _fetchExistingItems();
+  }
+
   Future<void> _fetchExistingItems() async {
     try {
       if (widget.tableId == null && _activeOrderId == null) {
@@ -1217,10 +1232,12 @@ class _OrderSummaryWidgetState extends State<OrderSummaryWidget> {
           items.add({
             'order_item_id': item['id'],
             'order_id': order['id'],
-            'name': _correctDrinkName(item['dishes']['name'], item['guisados_selected']),
+            'name': _correctDrinkName(item['dishes']?['name'] ?? 'Envío FLASH', item['guisados_selected']),
             'quantity': item['quantity'],
             'price': item['price_at_time'],
             'guisados_selected': item['guisados_selected'],
+            'status': item['status'],
+            'is_dish': item['dishes'] != null,
           });
         }
       }
@@ -1723,6 +1740,9 @@ class _OrderSummaryWidgetState extends State<OrderSummaryWidget> {
                       guisadosList = (jsonDecode(rawGuisados) as List).cast<String>();
                     } catch (_) {}
                   }
+                  // El envío y lo agotado no llevan cantidad editable.
+                  final canEditQty =
+                      item['is_dish'] == true && item['status'] != 'cancelled';
                   return ListTile(
                     dense: true,
                     title: Text(
@@ -1754,11 +1774,31 @@ class _OrderSummaryWidgetState extends State<OrderSummaryWidget> {
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (canEditQty)
+                          IconButton(
+                            icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFA08F70), size: 18),
+                            tooltip: 'Menos',
+                            onPressed: (item['quantity'] as num) > 1
+                              ? () => _editExistingQty(item, -1)
+                              : null,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                            visualDensity: VisualDensity.compact,
+                          ),
                         Text('x${item['quantity']}',
                             style: const TextStyle(color: Color(0xFFFF6D00), fontWeight: FontWeight.bold)),
-                        const SizedBox(width: 4),
+                        if (canEditQty)
+                          IconButton(
+                            icon: const Icon(Icons.add_circle_outline, color: Color(0xFFFF6D00), size: 18),
+                            tooltip: 'Más',
+                            onPressed: () => _editExistingQty(item, 1),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                            visualDensity: VisualDensity.compact,
+                          ),
                         IconButton(
-                          icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent, size: 18),
+                          icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 18),
+                          tooltip: 'Quitar de la cuenta',
                           onPressed: () => _deleteExistingItem(item),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 28, minHeight: 28),

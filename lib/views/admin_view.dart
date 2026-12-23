@@ -21,6 +21,7 @@ import 'payroll_view.dart';
 import 'print_status_view.dart';
 import 'promo_codes_view.dart';
 import 'pixel_stats_view.dart';
+import '../widgets/edit_item_qty.dart';
 import '../utils/app_updater.dart';
 import '../utils/url_opener.dart';
 
@@ -3710,7 +3711,7 @@ class _TableDetailPanelState extends State<_TableDetailPanel> {
                             separatorBuilder: (context, index) => const Divider(color: Color(0xFFE5DCC4)),
                             itemBuilder: (context, index) {
                               final item = items[index];
-                              final dishName = _correctDrinkName(item['dishes']['name'], item['guisados_selected']);
+                              final dishName = _correctDrinkName(item['dishes']?['name'] ?? 'Envío FLASH', item['guisados_selected']);
                               final quantity = item['quantity'];
                               final price = item['price_at_time'];
                               final itemSubtotal = quantity * price;
@@ -3741,6 +3742,40 @@ class _TableDetailPanelState extends State<_TableDetailPanel> {
                                       const Icon(Icons.check_circle_outline, size: 16, color: Colors.green),
                                     if (isCancelled)
                                       const Icon(Icons.cancel_outlined, size: 16, color: Colors.red),
+                                    if (!isCancelled && item['dishes'] != null) ...[
+                                      IconButton(
+                                        icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFA08F70), size: 20),
+                                        tooltip: 'Menos',
+                                        onPressed: (quantity as num) > 1
+                                            ? () => showEditItemQtyDialog(
+                                          context,
+                                          itemId: itemId,
+                                          orderId: itemOrderId,
+                                          name: dishName,
+                                          currentQty: (quantity as num).toInt(),
+                                          initialQty: quantity.toInt() - 1,
+                                        )
+                                            : null,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.add_circle_outline, color: Color(0xFFFF6D00), size: 20),
+                                        tooltip: 'Más',
+                                        onPressed: () => showEditItemQtyDialog(
+                                          context,
+                                          itemId: itemId,
+                                          orderId: itemOrderId,
+                                          name: dishName,
+                                          currentQty: (quantity as num).toInt(),
+                                          initialQty: quantity.toInt() + 1,
+                                        ),
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ],
                                     const SizedBox(width: 8),
                                     Text('\$${itemSubtotal.toStringAsFixed(2)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, decoration: isCancelled ? TextDecoration.lineThrough : null, color: isCancelled ? Colors.red[400] : Colors.black)),
                                     const SizedBox(width: 8),
